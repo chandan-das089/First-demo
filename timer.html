@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aesthetic Clock App</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --panel-bg: #2a2a2a;
+            --text-color: #e0e0e0;
+            --accent: #555;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            user-select: none;
+        }
+
+        .app-container {
+            text-align: center;
+            background: #1a1a1a;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 15px 30px rgba(0,0,0,0.5);
+        }
+
+        /* Navigation Tabs */
+        nav {
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+        }
+
+        nav button {
+            background: transparent;
+            border: 2px solid var(--accent);
+            color: var(--text-color);
+            padding: 10px 20px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        nav button.active, nav button:hover {
+            background: var(--text-color);
+            color: var(--bg-color);
+        }
+
+        /* Flip Clock Layout */
+        .time-display {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            font-size: 6rem;
+            font-weight: bold;
+        }
+
+        .digit-group {
+            display: flex;
+            gap: 5px;
+        }
+
+        .digit {
+            position: relative;
+            background-color: var(--panel-bg);
+            padding: 10px 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.8);
+            overflow: hidden;
+            line-height: 1.2;
+        }
+
+        /* The horizontal split line across the digits */
+        .digit::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background-color: rgba(0, 0, 0, 0.6);
+            transform: translateY(-50%);
+            box-shadow: 0 1px 2px rgba(255,255,255,0.05);
+        }
+
+        .separator {
+            font-size: 4rem;
+            color: #666;
+            margin: 0 5px;
+            padding-bottom: 15px;
+        }
+
+        .meridiem {
+            font-size: 3rem;
+            margin-left: 15px;
+            color: var(--text-color);
+        }
+
+        /* Tabs Logic */
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Controls for Timer & Stopwatch */
+        .controls {
+            margin-top: 30px;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+        }
+
+        .controls button {
+            background: var(--panel-bg);
+            color: var(--text-color);
+            border: none;
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: background 0.2s;
+        }
+
+        .controls button:hover {
+            background: #3a3a3a;
+        }
+
+        .controls button.primary {
+            background: #4caf50;
+            color: white;
+        }
+        
+        .controls button.danger {
+            background: #f44336;
+            color: white;
+        }
+
+        /* Timer Input */
+        .timer-setup {
+            margin-top: 20px;
+            font-size: 1.2rem;
+        }
+        
+        .timer-setup input {
+            background: var(--panel-bg);
+            border: none;
+            color: white;
+            font-size: 1.5rem;
+            width: 60px;
+            text-align: center;
+            border-radius: 5px;
+            padding: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <nav>
+            <button class="active" onclick="switchTab('clock')">Clock</button>
+            <button onclick="switchTab('timer')">Timer</button>
+            <button onclick="switchTab('stopwatch')">Stopwatch</button>
+        </nav>
+
+        <div id="clock" class="tab-content active">
+            <div class="time-display" id="clock-display">
+                </div>
+        </div>
+
+        <div id="timer" class="tab-content">
+            <div class="time-display" id="timer-display">
+                </div>
+            <div class="timer-setup" id="timer-inputs">
+                <input type="number" id="timer-min" min="0" value="5"> Min 
+                <input type="number" id="timer-sec" min="0" max="59" value="0"> Sec
+            </div>
+            <div class="controls">
+                <button class="primary" onclick="startTimer()" id="timer-start-btn">Start</button>
+                <button onclick="stopTimer()">Pause</button>
+                <button class="danger" onclick="resetTimer()">Reset</button>
+            </div>
+        </div>
+
+        <div id="stopwatch" class="tab-content">
+            <div class="time-display" id="stopwatch-display">
+                </div>
+            <div class="controls">
+                <button class="primary" onclick="startStopwatch()" id="sw-start-btn">Start</button>
+                <button onclick="stopStopwatch()">Pause</button>
+                <button class="danger" onclick="resetStopwatch()">Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // UI Helper: Generate aesthetic digit HTML
+        function buildDisplayHtml(h, m, s, meridiem = null) {
+            const pad = (num) => String(num).padStart(2, '0');
+            const hStr = pad(h), mStr = pad(m), sStr = pad(s);
+
+            let html = `
+                <div class="digit-group">
+                    <div class="digit">${hStr[0]}</div>
+                    <div class="digit">${hStr[1]}</div>
+                </div>
+                <div class="separator">:</div>
+                <div class="digit-group">
+                    <div class="digit">${mStr[0]}</div>
+                    <div class="digit">${mStr[1]}</div>
+                </div>
+                <div class="separator">:</div>
+                <div class="digit-group">
+                    <div class="digit">${sStr[0]}</div>
+                    <div class="digit">${sStr[1]}</div>
+                </div>
+            `;
+            if (meridiem) {
+                html += `<div class="meridiem">${meridiem}</div>`;
+            }
+            return html;
+        }
+
+        // Tab Switching
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('nav button').forEach(btn => btn.classList.remove('active'));
+            
+            document.getElementById(tabId).classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        // --- CLOCK LOGIC ---
+        function updateClock() {
+            const now = new Date();
+            let hours = now.getHours();
+            const minutes = now.getMinutes();
+            const seconds = now.getSeconds();
+            const ampm = hours >= 12 ? 'PM' : 'AM';
+            
+            hours = hours % 12;
+            hours = hours ? hours : 12; // Handle midnight (0)
+
+            document.getElementById('clock-display').innerHTML = buildDisplayHtml(hours, minutes, seconds, ampm);
+        }
+        setInterval(updateClock, 1000);
+        updateClock(); // Initial call
+
+        // --- STOPWATCH LOGIC ---
+        let swInterval;
+        let swTime = 0; // in seconds
+        let swRunning = false;
+
+        function updateStopwatchDisplay() {
+            const h = Math.floor(swTime / 3600);
+            const m = Math.floor((swTime % 3600) / 60);
+            const s = swTime % 60;
+            document.getElementById('stopwatch-display').innerHTML = buildDisplayHtml(h, m, s);
+        }
+
+        function startStopwatch() {
+            if (swRunning) return;
+            swRunning = true;
+            document.getElementById('sw-start-btn').disabled = true;
+            swInterval = setInterval(() => {
+                swTime++;
+                updateStopwatchDisplay();
+            }, 1000);
+        }
+
+        function stopStopwatch() {
+            swRunning = false;
+            document.getElementById('sw-start-btn').disabled = false;
+            clearInterval(swInterval);
+        }
+
+        function resetStopwatch() {
+            stopStopwatch();
+            swTime = 0;
+            updateStopwatchDisplay();
+        }
+        updateStopwatchDisplay(); // Initial call
+
+
+        // --- TIMER LOGIC ---
+        let tmrInterval;
+        let tmrTime = 0; // in seconds
+        let tmrRunning = false;
+
+        function updateTimerDisplay() {
+            const h = Math.floor(tmrTime / 3600);
+            const m = Math.floor((tmrTime % 3600) / 60);
+            const s = tmrTime % 60;
+            document.getElementById('timer-display').innerHTML = buildDisplayHtml(h, m, s);
+        }
+
+        function startTimer() {
+            if (tmrRunning) return;
+            
+            // Only grab values from inputs if timer is not already paused mid-countdown
+            if (tmrTime === 0) {
+                const min = parseInt(document.getElementById('timer-min').value) || 0;
+                const sec = parseInt(document.getElementById('timer-sec').value) || 0;
+                tmrTime = (min * 60) + sec;
+            }
+
+            if (tmrTime <= 0) return;
+
+            tmrRunning = true;
+            document.getElementById('timer-start-btn').disabled = true;
+            document.getElementById('timer-inputs').style.display = 'none';
+
+            tmrInterval = setInterval(() => {
+                tmrTime--;
+                updateTimerDisplay();
+                if (tmrTime <= 0) {
+                    stopTimer();
+                    alert("Timer Finished!");
+                    resetTimer();
+                }
+            }, 1000);
+        }
+
+        function stopTimer() {
+            tmrRunning = false;
+            document.getElementById('timer-start-btn').disabled = false;
+            clearInterval(tmrInterval);
+        }
+
+        function resetTimer() {
+            stopTimer();
+            tmrTime = 0;
+            updateTimerDisplay();
+            document.getElementById('timer-inputs').style.display = 'block';
+        }
+        updateTimerDisplay(); // Initial call
+    </script>
+</body>
+</html>
